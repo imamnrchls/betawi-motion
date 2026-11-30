@@ -5,7 +5,7 @@
  *   import { createGuestbook } from './guestbook-client.js'
  *   const gb = createGuestbook({ url: 'https://xxx.supabase.co', anonKey: '...', slug: 'nadia-dimas' })
  *   await gb.getEvent(); await gb.getGuest(code); await gb.listMessages({ limit: 20 })
- *   await gb.getSummary(); await gb.submit({ name, wish, attendance: 'hadir', pax: 2, code })
+ *   await gb.getSummary(); await gb.getStats(); await gb.submit({ name, wish, attendance: 'hadir', pax: 2, code })
  */
 
 const MESSAGES = {
@@ -138,10 +138,23 @@ export function createGuestbook({ url, anonKey, slug, fetch: fetchImpl, storage 
       }
     },
 
-    /** Hitungan semua tanggapan yang tidak disembunyikan (termasuk yang belum dimoderasi). */
+    /**
+     * Hitungan tanggapan. `total` = semua yang tidak disembunyikan (termasuk yang belum dimoderasi);
+     * `visible` = yang disetujui dan tidak disembunyikan (yang benar-benar tampil). Perlu fitur embed.
+     * Server lama (sebelum migrasi 0005) tidak mengirim `visible`: nilainya jatuh ke `total`.
+     */
     async getSummary() {
       const r = await rpc('get_rsvp_summary', { p_slug: s })
-      return { total: r.total, hadir: r.hadir, tidak: r.tidak, paxHadir: r.pax_hadir }
+      return { total: r.total, visible: r.visible ?? r.total, hadir: r.hadir, tidak: r.tidak, paxHadir: r.pax_hadir }
+    },
+
+    /**
+     * Statistik untuk layar ucapan: tamu yang sudah hadir, jumlah orang, dan ucapan yang tampil.
+     * Perlu fitur layar ATAU embed (layar saja cukup). `wishes` = 0 bila server belum memakai migrasi 0005.
+     */
+    async getStats() {
+      const r = await rpc('get_public_stats', { p_slug: s })
+      return { guests: r.guests ?? 0, pax: r.pax ?? 0, wishes: r.wishes ?? 0 }
     },
 
     /**

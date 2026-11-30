@@ -19,6 +19,8 @@ export interface GuestbookCursor { before: string; beforeId: string }
 
 export function normalizeAttendance(value: unknown): Attendance | null
 
+export type Guestbook = ReturnType<typeof createGuestbook>
+
 export function createGuestbook(opts: {
   url: string; anonKey: string; slug: string
   fetch?: typeof fetch
@@ -27,6 +29,9 @@ export function createGuestbook(opts: {
   getEvent(): Promise<GuestbookEvent | null>
   getGuest(code: string): Promise<GuestbookGuest | null>
   listMessages(opts?: { limit?: number; before?: string | null; beforeId?: string | null }): Promise<{ items: GuestbookMessage[]; next: GuestbookCursor | null }>
-  getSummary(): Promise<{ total: number; hadir: number; tidak: number; paxHadir: number }>
+  /** total = semua yang tidak disembunyikan; visible = disetujui dan tidak disembunyikan. Perlu fitur embed. */
+  getSummary(): Promise<{ total: number; visible: number; hadir: number; tidak: number; paxHadir: number }>
+  /** Statistik layar. Perlu fitur layar atau embed. */
+  getStats(): Promise<{ guests: number; pax: number; wishes: number }>
   submit(input: { name: string; wish: string; attendance?: Attendance | 'yes' | 'no' | null; pax?: number | null; code?: string | null }): Promise<{ id: string; approved: boolean; awaitingModeration: boolean; duplicate: boolean }>
 }
