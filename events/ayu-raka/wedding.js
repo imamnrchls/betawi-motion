@@ -43,5 +43,8 @@ export default {
   ],
   closing: 'Merupakan suatu kehormatan dan kebahagiaan bagi kami apabila Bapak/Ibu/Saudara/i berkenan hadir dan memberikan doa restu. Atas kehadiran dan doa restunya, kami mengucapkan terima kasih.',
   music: 'garden-theme.mp3',
+  // Optional shared guest wishes + RSVP (used only when demo is false). Copy these from the guestbook admin:
+  // Pengaturan > Integrasi undangan. slug defaults to id; appUrl is optional (see README).
+  // guestbook: { url: 'https://PROJECT.supabase.co', anonKey: 'ANON_KEY', slug: 'ayu-raka' },
   demo: true,
 }

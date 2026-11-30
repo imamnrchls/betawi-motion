@@ -40,7 +40,7 @@ Open http://localhost:8000/. Add `?to=Ibu%20Dewi` for a personalized greeting. T
 1. Copy `events/ayu-raka/` to a new event slug.
 2. Edit `wedding.js` in the new folder and replace the files in its `assets/` folder. The sample couple, photos, and details are fictional.
 3. Run `node build.mjs <event-slug>` and deploy the contents of `dist/` to a static web host.
-4. Set `demo: false` for a real wedding. In demo mode, guest wishes are saved only in each visitor's browser. Collecting them for real needs a shared endpoint. Set `contactEmail` to offer email instead.
+4. Set `demo: false` for a real wedding. In demo mode, guest wishes are saved only in each visitor's browser. To collect them for real, connect a [Lembar Kabar](#shared-wishes-and-rsvp-lembar-kabar-guestbook) guestbook, or set `contactEmail` to offer email instead.
 
 ### Event fields
 
@@ -58,6 +58,30 @@ Open http://localhost:8000/. Add `?to=Ibu%20Dewi` for a personalized greeting. T
 - `giftAccounts`
 - `giftAddress`
 - `closing`
+
+## Shared wishes and RSVP (Lembar Kabar guestbook)
+
+With a `guestbook` block and `demo: false`, wishes and RSVP are stored in the event's Lembar Kabar guestbook instead of each visitor's browser, so every guest sees the same list and the couple can moderate and export it.
+
+```js
+guestbook: { url: 'https://PROJECT.supabase.co', anonKey: 'ANON_KEY', slug: 'ayu-raka' },
+```
+
+Copy the values from the guestbook admin, under **Pengaturan > Integrasi undangan**. The event needs the `embed` feature, and `rsvp` for attendance. The anon key is Supabase's public key and is meant to appear in the page. `slug` defaults to the event `id`. With `demo: true`, or without `guestbook`, the page behaves as before.
+
+What the page does:
+
+- Loads the totals and the latest 20 wishes, adds **Muat lebih banyak** for older ones, and refreshes every 30 seconds while the section is on screen.
+- Sends name, wish, attendance and the number of guests (a 1 to 5 select, or up to the guest's allowance when `?to=` is a known code). If moderation is on, the guest is told the wish appears after the couple reviews it.
+- Hides the form with a short sentence when the event has not started, has ended, is archived, or lacks `embed`. Without `rsvp`, the attendance choice and counts are hidden.
+- A failed send can be retried safely: the client keeps one key per submission, so a lost response never posts a wish twice.
+
+Personal links: when `?to=` looks like a guest code (6 or 8 characters from the guestbook's code alphabet), the page looks the guest up, greets them by name, links their wish to their code, and shows a **Kode check-in** card with a QR for the reception desk. The QR holds the raw code, which the guestbook kiosk scanner accepts. To encode the full guestbook link `/<slug>/u/<code>` instead, add `appUrl: 'https://your-guestbook-site'` to the `guestbook` block. Unknown codes and plain names such as `?to=Ibu%20Dewi` greet as before.
+
+Vendored files in `vendor/` are copied into `dist/` by `build.mjs`, so the page never loads scripts from another host:
+
+- `guestbook-client.js` (and its `.d.ts`) is a byte-for-byte copy of `public/embed/guestbook-client.js` from the `lembar-digital-guestbook` repository, branch `feat/multi-acara`, commit `a97a355`. To update, overwrite it with the newer file.
+- `qrcode.mjs` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 (MIT, Kazuhiko Arase), unmodified `dist/qrcode.mjs`.
 
 ## Deploy to Vercel
 

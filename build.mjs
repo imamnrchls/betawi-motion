@@ -17,5 +17,7 @@ for (const file of ['style.css', 'invitation.js']) {
   await cp(from(templatePath + file), to('templates/' + template + '/' + file))
 }
 await cp(from(templatePath + 'assets/'), to('templates/' + template + '/assets/'), { recursive: true })
+await mkdir(to('vendor/'), { recursive: true })
+for (const file of ['guestbook-client.js', 'qrcode.mjs']) await cp(from('./vendor/' + file), to('vendor/' + file))
 await cp(from('./events/' + event + '/wedding.js'), to('wedding.js'))
 await cp(from('./events/' + event + '/assets/'), to('assets/'), { recursive: true })

@@ -227,6 +227,8 @@
           <p class="bt-lede">Titipkan doa dan harapan terbaik untuk kedua mempelai.</p>
         </header>
         <p class="note" id="demo-note" hidden><strong>Mode contoh.</strong> Ucapan hanya tersimpan di perangkat ini.</p>
+        <p class="note" id="gb-note" role="status" hidden></p>
+        <button class="pill small" id="gb-retry" type="button" hidden>Coba Lagi</button>
         <div class="tally" aria-live="polite">
           <div class="medal yes"><strong id="count-yes">0</strong><span>Hadir</span></div>
           <div class="medal total"><strong id="wish-total">0</strong><span>Ucapan</span></div>
@@ -240,10 +242,12 @@
             <label class="opt yes"><input type="radio" name="attendance" value="yes" required><span>Insya Allah hadir</span></label>
             <label class="opt no"><input type="radio" name="attendance" value="no"><span>Berhalangan</span></label>
           </fieldset>
+          <label class="field" id="pax-field" hidden><span>Jumlah tamu yang hadir</span><select name="pax"></select></label>
           <button class="send" type="submit">Kirim Ucapan</button>
           <p class="status" id="reply-status" role="status"></p>
         </form>
         <ol class="wishes" id="wishes" aria-label="Ucapan tamu"></ol>
+        <button class="pill small" id="wishes-more" type="button" hidden>Muat lebih banyak</button>
       </article>
     </section>
 
