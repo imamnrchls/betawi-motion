@@ -358,14 +358,19 @@ if (wedding.gift || accounts.length || wedding.giftAddress) {
   })
 }
 
-/* ---------- wishes (demo: stored on this device) ---------- */
+/* ---------- wishes (demo: stored on this device; guestbook: shared) ---------- */
 const form = $('reply')
 const status = $('reply-status')
-const guest = new URLSearchParams(location.search).get('to')?.trim().slice(0, 80)
-if (guest) {
-  $('guest').textContent = guest
-  form.elements.guest.value = guest
+const rawGuest = new URLSearchParams(location.search).get('to')?.trim().slice(0, 80)
+const guestbook = !wedding.demo && wedding.guestbook?.url && wedding.guestbook.anonKey ? wedding.guestbook : null
+// With a guestbook, a value shaped like an invite code is looked up first so the page never greets "K7M2QX9P".
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const inviteCode = new RegExp(`^(?:[${CODE_ALPHABET}]{6}|[${CODE_ALPHABET}]{8})$`, 'i').test(rawGuest || '') ? rawGuest.toUpperCase() : null
+const greet = (name) => {
+  $('guest').textContent = name
+  form.elements.guest.value = name
 }
+if (rawGuest && !(guestbook && inviteCode)) greet(rawGuest)
 const storeKey = 'invitation:wishes:' + wedding.id
 const readWishes = () => {
   try { return JSON.parse(localStorage.getItem(storeKey)) || [] } catch { return [] }
@@ -377,6 +382,17 @@ const ago = (time) => {
   if (minutes < 1440) return Math.round(minutes / 60) + ' jam lalu'
   return Math.round(minutes / 1440) + ' hari lalu'
 }
+// One wish bubble. `attendance` is 'yes', 'no' or empty (no badge).
+function wishNode({ name, text, attendance, at }) {
+  const tone = ['merah', 'hijau', 'emas'][[...name].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3]
+  const head = el('div', { class: 'wish-head' },
+    el('strong', { text: name }),
+    attendance && el('span', { class: 'badge ' + attendance, text: attendance === 'yes' ? 'Hadir' : 'Berhalangan' }))
+  return el('li', {},
+    el('span', { class: 'avatar ' + tone, text: Array.from(name.trim())[0]?.toUpperCase() || '?', 'aria-hidden': 'true' }),
+    el('div', { class: 'bubble' }, head, el('p', { text }),
+      Number.isFinite(at) && el('time', { dateTime: new Date(at).toISOString(), text: ago(at) })))
+}
 function renderWishes() {
   const wishes = readWishes()
   $('wish-total').textContent = wishes.length
@@ -385,16 +401,225 @@ function renderWishes() {
   const list = $('wishes')
   list.replaceChildren()
   if (!wishes.length) list.append(el('li', { class: 'empty', text: 'Belum ada ucapan. Jadilah yang pertama menitipkan doa.' }))
-  for (const wish of wishes) {
-    const tone = ['merah', 'hijau', 'emas'][[...wish.name].reduce((sum, char) => sum + char.codePointAt(0), 0) % 3]
-    const attending = wish.attendance === 'yes'
-    const head = el('div', { class: 'wish-head' },
-      el('strong', { text: wish.name }),
-      el('span', { class: 'badge ' + (attending ? 'yes' : 'no'), text: attending ? 'Hadir' : 'Berhalangan' }))
-    list.append(el('li', {},
-      el('span', { class: 'avatar ' + tone, text: Array.from(wish.name.trim())[0]?.toUpperCase() || '?', 'aria-hidden': 'true' }),
-      el('div', { class: 'bubble' }, head, el('p', { text: wish.wish }), el('time', { dateTime: new Date(wish.at).toISOString(), text: ago(wish.at) }))))
+  for (const wish of wishes) list.append(wishNode({ name: wish.name, text: wish.wish, attendance: wish.attendance === 'yes' ? 'yes' : 'no', at: wish.at }))
+}
+
+const GUESTBOOK_PAGE = 20
+const GUESTBOOK_POLL = 30000
+const CLOSED = {
+  event_not_started: 'Buku tamu belum dibuka. Silakan kembali lagi nanti.',
+  event_ended: 'Acara telah selesai dan ucapan tidak lagi diterima. Terima kasih atas doa Anda.',
+  event_archived: 'Buku tamu telah ditutup. Terima kasih atas doa dan ucapan Anda.',
+  feature_off: 'Formulir ucapan belum tersedia untuk undangan ini.',
+  event_not_found: 'Buku tamu untuk undangan ini belum tersedia.',
+}
+
+// Shared wishes and RSVP through the Lembar Kabar guestbook API (see README).
+async function startGuestbook({ url, anonKey, slug = wedding.id, appUrl }) {
+  const note = $('gb-note')
+  const retry = $('gb-retry')
+  const more = $('wishes-more')
+  const list = $('wishes')
+  const send = form.querySelector('.send')
+  const tally = document.querySelector('#rsvp .tally')
+  const radios = form.elements.attendance
+  const seen = new Set()
+  let gb
+  let cursor = null
+  let code = null
+  let rsvp = false
+  let sending = false
+  let watching = false
+
+  const setText = (node, value) => { if (node.textContent !== String(value)) node.textContent = value }
+  const say = (message) => { note.textContent = message; note.hidden = !message }
+  const close = (message) => { form.hidden = true; say(message) }
+  const syncEmpty = () => {
+    list.querySelector('.empty')?.remove()
+    if (!seen.size) list.append(el('li', { class: 'empty', text: 'Belum ada ucapan. Jadilah yang pertama menitipkan doa.' }))
   }
+  // Add messages we have not shown yet, newest first at the top or older ones at the end.
+  const merge = (items, atEnd) => {
+    const nodes = items.filter((item) => !seen.has(item.id)).map((item) => {
+      seen.add(item.id)
+      return wishNode({ name: item.name, text: item.body, attendance: { hadir: 'yes', tidak: 'no' }[item.attendance], at: Date.parse(item.createdAt) })
+    })
+    if (!nodes.length) return
+    list.querySelector('.empty')?.remove()
+    if (atEnd) list.append(...nodes)
+    else list.prepend(...nodes)
+  }
+  async function refresh() {
+    const [page, summary] = await Promise.allSettled([gb.listMessages({ limit: GUESTBOOK_PAGE }), gb.getSummary()])
+    tally.hidden = summary.status !== 'fulfilled'
+    if (summary.status === 'fulfilled') {
+      setText($('wish-total'), summary.value.total)
+      setText($('count-yes'), summary.value.hadir)
+      setText($('count-no'), summary.value.tidak)
+    }
+    if (page.status !== 'fulfilled') return null
+    merge(page.value.items)
+    syncEmpty()
+    list.hidden = false
+    return page.value
+  }
+
+  async function showCheckin(guest) {
+    try {
+      const { default: qrcode } = await import('../../vendor/qrcode.mjs')
+      // The kiosk scanner accepts the raw code or a /<slug>/u/<code> link; a link needs the guestbook site's address.
+      const qr = qrcode(0, 'M')
+      qr.addData(appUrl ? appUrl.replace(/\/+$/, '') + '/' + slug + '/u/' + code : code)
+      qr.make()
+      const size = qr.getModuleCount()
+      const quiet = 4
+      const ns = 'http://www.w3.org/2000/svg'
+      const svg = document.createElementNS(ns, 'svg')
+      svg.setAttribute('class', 'ci-qr')
+      svg.setAttribute('viewBox', `0 0 ${size + quiet * 2} ${size + quiet * 2}`)
+      svg.setAttribute('shape-rendering', 'crispEdges')
+      svg.setAttribute('role', 'img')
+      svg.setAttribute('aria-label', 'Kode QR check-in untuk ' + guest.name)
+      const back = document.createElementNS(ns, 'rect')
+      back.setAttribute('width', '100%')
+      back.setAttribute('height', '100%')
+      back.setAttribute('fill', '#fff')
+      const dots = document.createElementNS(ns, 'path')
+      let d = ''
+      for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) if (qr.isDark(row, col)) d += `M${col + quiet} ${row + quiet}h1v1h-1z`
+      dots.setAttribute('d', d)
+      dots.setAttribute('fill', '#1d2a21')
+      svg.append(back, dots)
+      form.after(el('aside', { class: 'checkin', id: 'checkin', 'aria-labelledby': 'ci-title' }, svg,
+        el('div', { class: 'ci-text' },
+          el('strong', { id: 'ci-title', text: 'Kode check-in' }),
+          el('span', { class: 'ci-code', text: code }),
+          el('p', { text: 'Tunjukkan kode ini kepada penerima tamu di lokasi acara.' }))))
+    } catch { /* the card is a convenience; the form still works */ }
+  }
+
+  function paxOptions(max, chosen) {
+    const top = Math.min(max, 20)
+    const select = form.elements.pax
+    select.replaceChildren(...Array.from({ length: top }, (_, i) => el('option', { value: String(i + 1), text: i + 1 + ' orang' })))
+    select.value = String(Math.min(Math.max(chosen || 1, 1), top))
+  }
+  const syncPax = () => { $('pax-field').hidden = !(rsvp && radios.value === 'yes') }
+
+  // Refresh while the section is on screen, never while it is hidden.
+  function watch() {
+    if (watching) return
+    watching = true
+    let visible = typeof IntersectionObserver !== 'function'
+    setInterval(() => { if (visible && !document.hidden) refresh() }, GUESTBOOK_POLL)
+    if (!visible) new IntersectionObserver(([entry]) => { visible = entry.isIntersecting }).observe($('rsvp'))
+  }
+
+  async function boot() {
+    retry.hidden = true
+    say('')
+    const [event, guest] = await Promise.allSettled([gb.getEvent(), inviteCode ? gb.getGuest(inviteCode) : null])
+    if (event.status === 'rejected') {
+      say(event.reason?.message || 'Terjadi kendala. Coba lagi sebentar.')
+      retry.hidden = false
+      return
+    }
+    const known = guest.status === 'fulfilled' ? guest.value : null
+    if (known) {
+      code = inviteCode
+      greet(known.name)
+    } else if (rawGuest) greet(rawGuest)
+    const info = event.value
+    if (!info) return close(CLOSED.event_not_found)
+    rsvp = Boolean(info.features?.rsvp)
+    form.querySelector('.choice').hidden = !rsvp
+    radios.forEach((radio) => { radio.required = rsvp })
+    tally.querySelectorAll('.medal.yes, .medal.no').forEach((node) => { node.hidden = !rsvp })
+    if (info.state === 'active' && info.features?.embed !== false) {
+      form.hidden = false
+      paxOptions(known?.maxPax > 0 ? known.maxPax : 5, known?.rsvpPax)
+      if (rsvp && known?.rsvpStatus) radios.value = known.rsvpStatus === 'hadir' ? 'yes' : 'no'
+      syncPax()
+    } else {
+      close(CLOSED[info.state === 'active' ? 'feature_off' : 'event_' + info.state] || CLOSED.feature_off)
+    }
+    const page = await refresh()
+    cursor = page?.next || null
+    more.hidden = !cursor
+    if (known) showCheckin(known)
+    watch()
+  }
+
+  more.addEventListener('click', async () => {
+    if (!cursor) return
+    more.disabled = true
+    try {
+      const page = await gb.listMessages({ limit: GUESTBOOK_PAGE, ...cursor })
+      merge(page.items, true)
+      cursor = page.next
+      more.hidden = !cursor
+    } catch (error) {
+      status.textContent = error.message || 'Ucapan lainnya belum bisa dimuat. Coba lagi.'
+    }
+    more.disabled = false
+  })
+  radios.forEach((radio) => radio.addEventListener('change', syncPax))
+  retry.addEventListener('click', boot)
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    if (sending) return
+    const data = new FormData(form)
+    const name = String(data.get('guest') || '').trim()
+    const wish = String(data.get('wish') || '').trim()
+    const attendance = data.get('attendance')
+    if (!name || !wish || (rsvp && !attendance)) {
+      status.textContent = rsvp ? 'Mohon isi nama, ucapan, dan konfirmasi kehadiran.' : 'Mohon isi nama dan ucapan.'
+      form.querySelector(':invalid')?.focus()
+      return
+    }
+    sending = true
+    send.disabled = true
+    const label = send.textContent
+    send.textContent = 'Mengirim…'
+    status.textContent = ''
+    try {
+      // Retrying the same content reuses the client's idempotency key, so a lost response never doubles a wish.
+      const result = await gb.submit({
+        name, wish, code,
+        attendance: rsvp ? attendance : null,
+        pax: rsvp && attendance === 'yes' ? Number(data.get('pax')) || 1 : null,
+      })
+      status.textContent = 'Terima kasih atas ucapan dan doanya.' + (result.awaitingModeration ? ' Ucapan Anda akan tampil setelah ditinjau oleh kedua mempelai.' : '')
+      form.elements.wish.value = ''
+      if (result.approved) {
+        merge([{ id: result.id, name, body: wish, attendance: rsvp ? { yes: 'hadir', no: 'tidak' }[attendance] : null, createdAt: new Date().toISOString() }])
+      }
+      refresh()
+    } catch (error) {
+      if (error.reason !== 'event_not_found' && CLOSED[error.reason]) {
+        close(CLOSED[error.reason])
+        status.textContent = ''
+      } else if (error.reason === 'invalid_code') {
+        code = null
+        $('checkin')?.remove()
+        status.textContent = error.message + ' Silakan kirim sekali lagi.'
+      } else {
+        status.textContent = error.message || 'Terjadi kendala. Coba lagi sebentar.'
+      }
+    } finally {
+      sending = false
+      send.disabled = false
+      send.textContent = label
+    }
+  })
+
+  try {
+    gb = (await import('../../vendor/guestbook-client.js')).createGuestbook({ url, anonKey, slug })
+  } catch {
+    return say('Formulir ucapan belum tersedia.')
+  }
+  boot()
 }
 
 if (wedding.demo) {
@@ -424,11 +649,14 @@ if (wedding.demo) {
   form.hidden = true
   document.querySelector('#rsvp .tally').hidden = true
   $('wishes').hidden = true
-  const email = wedding.contactEmail?.trim()
-  if (email && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(email)) {
-    form.before(el('a', { class: 'pill small', href: 'mailto:' + email, text: 'Kirim ucapan lewat email' }))
-  } else {
-    form.before(el('p', { text: 'Formulir ucapan belum tersedia.' }))
+  if (guestbook) startGuestbook(guestbook)
+  else {
+    const email = wedding.contactEmail?.trim()
+    if (email && /^[^\s@?&#]+@[^\s@?&#]+\.[^\s@?&#]+$/.test(email)) {
+      form.before(el('a', { class: 'pill small', href: 'mailto:' + email, text: 'Kirim ucapan lewat email' }))
+    } else {
+      form.before(el('p', { text: 'Formulir ucapan belum tersedia.' }))
+    }
   }
 }
 
