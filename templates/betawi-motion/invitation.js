@@ -546,7 +546,8 @@ async function startGuestbook({ url, anonKey, slug = wedding.id, appUrl }) {
     const page = await refresh()
     cursor = page?.next || null
     more.hidden = !cursor
-    if (known) showCheckin(known)
+    // Kartu QR hanya untuk paket yang menyertakan QR undangan (fitur `qr` di buku tamu).
+    if (known && info.features?.qr !== false) showCheckin(known)
     watch()
   }
 
