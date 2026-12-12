@@ -667,7 +667,7 @@ const music = $('music')
 {
   player = new Audio(wedding.music && wedding.music !== 'garden-theme.mp3'
     ? asset(wedding.music)
-    : new URL('./assets/goldberg.mp3', import.meta.url).href)
+    : new URL('./assets/on-my-way.mp3', import.meta.url).href)
   player.addEventListener('playing', () => window.showMusicCredit(music, player.src))
   player.volume = 0.48
   player.loop = true

@@ -1,13 +1,16 @@
 {
-  "title": "Goldberg Variations, BWV 988 - Variatio 4",
-  "composer": "J. S. Bach (public domain)",
-  "piano": "Kimiko Ishizaka",
-  "project": "https://opengoldbergvariations.org/",
-  "recording": "https://archive.org/details/OpenGoldbergVariations",
-  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
-  "evidence": "https://archive.org/metadata/OpenGoldbergVariations",
-  "source": "https://archive.org/download/OpenGoldbergVariations/Kimiko%20Ishizaka%20-%20J.S.%20Bach-%20-Open-%20Goldberg%20Variations%2C%20BWV%20988%20%28Piano%29%20-%2005%20Variatio%204%20a%201%20Clav..mp3",
-  "sourceSHA256": "7810028dacc5d65d62e857a22e729e42882f1621c687200cde53ee9c294fecb8",
-  "edits": "Full recording, 1.4 s fade-in, MP3 128 kbps, looped during playback",
-  "sha256": "94f2e572018e99f70dd5a4913adcbb40749c36c868e22fcbbb2082a2cf951f7d"
+  "title": "On My Way",
+  "artist": "Kevin MacLeod (incompetech.com)",
+  "isrc": "USUAN1600062",
+  "uploaded": "2016-10-22",
+  "instruments": "Bass, Guitar, Flutes, Clarinets, Vibraphone, Drums",
+  "bpm": "126",
+  "fit": "Light woodwinds and a festive rhythmic pulse",
+  "recording": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1600062",
+  "catalog": "https://incompetech.com/music/royalty-free/pieces.json",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "source": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/On%20My%20Way.mp3",
+  "sourceSHA256": "4e5c1789ecd9ee44fa05fb81f38bf7e240b5b86b3647fd46557497d192eca259",
+  "edits": "Complete track, MP3 128 kbps, 1.4 s fade-in and 1.5 s fade-out, looped in browser",
+  "sha256": "0d6014c1cc0359f62fcbdaaabaf562f842468cd5a7862825687d6abb56c454e4"
 }
